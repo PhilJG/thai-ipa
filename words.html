@@ -33,6 +33,7 @@
         <a class="tab" href="tones.html">Tones <span class="thai">วรรณยุกต์</span></a>
         <a class="tab" href="words.html" aria-current="page">Words <span class="thai">คำศัพท์</span></a>
         <a class="tab" href="sentences.html">Sentences <span class="thai">ประโยค</span></a>
+        <a class="tab" href="categories.html">Categories <span class="thai">หมวดหมู่</span></a>
         <a class="tab" href="progress.html">Progress <span class="thai">ความคืบหน้า</span></a>
       </div>
       <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode"></button>
@@ -64,7 +65,15 @@
           <option value="8">8</option><option value="10">10</option><option value="15">15</option><option value="20">20</option>
         </select>
       </label>
+      <label class="new-limit">Due per session
+        <select id="due-limit">
+          <option value="10">10</option><option value="20">20</option><option value="30">30</option>
+          <option value="50">50</option><option value="0">All</option>
+        </select>
+      </label>
     </div>
+
+    <div id="quiz-filter" class="quiz-filter" hidden></div>
 
     <div id="quiz-stats" class="quiz-stats"></div>
     <section id="quiz-card" class="quiz-card" aria-live="polite"><p class="muted">Loading…</p></section>
@@ -100,9 +109,11 @@
 
   <script src="lib/sql-wasm.js"></script>
   <script src="vocab-data.js"></script>
+  <script src="categories-data.js"></script>
   <script src="common.js"></script>
   <script src="store.js"></script>
   <script src="srs.js"></script>
+  <script src="categories.js"></script>
   <script src="check.js"></script>
   <script src="quiz.js"></script>
   <script src="words.js"></script>
