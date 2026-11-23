@@ -35,11 +35,26 @@ const SRS = (() => {
     return { card: c, requeue };
   }
 
-  // Builds a session: due cards (shuffled), plus up to `newLimit` unseen cards mixed in.
-  // `siblingOf(id)` gives the other direction of the same item. Only one direction of an item
-  // goes into a session, and not if the other was answered in the last 24 hours, so one can't
-  // give away the other.
-  function buildSession(ids, stored, newLimit, siblingOf, now = Date.now()) {
+  // A right answer on a card that isn't due yet ("practice ahead") leaves its box and due date
+  // alone — practising early shouldn't push the next review further out, nor count as a review
+  // that was earned on time. A wrong answer is a real lapse and goes back to box 1 as usual.
+  function gradeAhead(card, g, now = Date.now()) {
+    const c = { ...card, reps: card.reps + 1, last: now };
+    if (g === 'again') {
+      c.lapses += 1;
+      c.interval = 1;
+      c.state = 'learning';
+      c.due = now + DAY;
+      return { card: c, requeue: REQUEUE_GAP };
+    }
+    return { card: c, requeue: null };
+  }
+
+  // Builds a session: due cards (shuffled, at most `dueLimit` of them), plus up to `newLimit`
+  // unseen cards mixed in. `siblingOf(id)` gives the other direction of the same item. Only one
+  // direction of an item goes into a session, and not if the other was answered in the last
+  // 24 hours, so one can't give away the other.
+  function buildSession(ids, stored, { newLimit, dueLimit = Infinity }, siblingOf, now = Date.now()) {
     const recent = now - DAY;
     const taken = new Set();
     const free = (id) => {
@@ -50,6 +65,7 @@ const SRS = (() => {
     const due = [];
     const fresh = [];
     for (const id of shuffle(ids)) {
+      if (due.length >= dueLimit) break;
       const c = stored.get(id);
       if (c && c.due <= now && free(id)) { due.push(id); taken.add(id); }
     }
@@ -79,6 +95,42 @@ const SRS = (() => {
     return a;
   }
 
+  // Practice ahead: learned cards (box 2 and up) whose next review hasn't come round yet,
+  // soonest-due first so the ones closest to being forgotten come up before the rest.
+  // The same one-direction-per-session rule applies.
+  function buildAhead(ids, stored, siblingOf, limit = Infinity, now = Date.now()) {
+    const recent = now - DAY;
+    const taken = new Set();
+    const queue = [];
+    const ready = ids
+      .map((id) => ({ id, card: stored.get(id) }))
+      .filter(({ card }) => card && card.state === 'review' && card.due > now)
+      .sort((a, b) => a.card.due - b.card.due);
+    for (const { id } of ready) {
+      if (queue.length >= limit) break;
+      const sib = siblingOf(id);
+      const s = stored.get(sib);
+      if (taken.has(sib) || (s && s.last > recent)) continue;
+      queue.push(id);
+      taken.add(id);
+    }
+    return queue;
+  }
+
+  // How many cards are due right now, and how many more come due before midnight.
+  function dueCounts(ids, stored, now = Date.now()) {
+    const endOfDay = new Date(now);
+    endOfDay.setHours(23, 59, 59, 999);
+    let due = 0, later = 0;
+    for (const id of ids) {
+      const c = stored.get(id);
+      if (!c) continue;
+      if (c.due <= now) due++;
+      else if (c.due <= endOfDay.getTime()) later++;
+    }
+    return { due, later };
+  }
+
   function nextDue(ids, stored, now = Date.now()) {
     let min = Infinity;
     for (const id of ids) {
@@ -99,5 +151,5 @@ const SRS = (() => {
     return `in ${days} day${days === 1 ? '' : 's'}`;
   }
 
-  return { newCard, grade, buildSession, nextDue, describeDue, DAY, MAX_REQUEUES };
+  return { newCard, grade, gradeAhead, buildSession, buildAhead, dueCounts, nextDue, describeDue, DAY, MAX_REQUEUES };
 })();

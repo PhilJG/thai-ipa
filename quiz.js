@@ -12,6 +12,9 @@
 const Quiz = (() => {
   const DIR_LABEL = { te: 'Thai → English', et: 'English → Thai' };
   const DIR_SETTINGS = { both: ['te', 'et'], te: ['te'], et: ['et'] };
+  // A cap on how many due cards one session serves, so a big backlog doesn't become a
+  // hundred-card slog and the same few items every day. 0 means "no cap".
+  const DEFAULT_DUE_LIMIT = 20;
   // An unfinished session is picked up again if you come back to the page within this time.
   const SESSION_TTL = 12 * 60 * 60 * 1000;
 
@@ -26,9 +29,17 @@ const Quiz = (() => {
 
     let dirSetting = Store.getMeta(`${kind}:dirs`, 'both');
     let newLimit = Store.getMeta(`${kind}:newLimit`, cfg.defaultNew);
+    let dueLimit = Store.getMeta(`${kind}:dueLimit`, DEFAULT_DUE_LIMIT);
     let stored = Store.getCards(`${kind}:`);
     let session = null;
     let current = null;
+
+    // The categories ticked on the Categories page. Sessions draw from these items only;
+    // `byId` and the item list below stay complete, so a card from an earlier session and
+    // a #review= link still resolve.
+    const selection = Categories.load();
+    const inScope = Categories.filter(items, kind, selection);
+    const filtered = Categories.isActive(selection);
 
     const cardId = (item, dir) => `${kind}:${item.id}:${dir}`;
     const parseId = (id) => {
@@ -36,7 +47,7 @@ const Quiz = (() => {
       return { item: byId.get(itemId), dir };
     };
     const siblingOf = (id) => id.replace(/:(te|et)$/, (_, d) => (d === 'te' ? ':et' : ':te'));
-    const allIds = () => items.flatMap((i) => DIR_SETTINGS[dirSetting].map((d) => cardId(i, d)));
+    const allIds = () => inScope.flatMap((i) => DIR_SETTINGS[dirSetting].map((d) => cardId(i, d)));
     const playItem = (item) => App.playFile(item.id, item.thai, null);
 
     // ---------- Toolbar ----------
@@ -58,37 +69,62 @@ const Quiz = (() => {
         Store.setMeta(`${kind}:newLimit`, newLimit);
         startSession();
       });
+
+      const dueSelect = document.getElementById('due-limit');
+      dueSelect.value = String(dueLimit);
+      dueSelect.addEventListener('change', () => {
+        dueLimit = Number(dueSelect.value);
+        Store.setMeta(`${kind}:dueLimit`, dueLimit);
+        startSession();
+      });
+    }
+
+    // ---------- Category filter banner ----------
+    function renderFilter() {
+      const bar = document.getElementById('quiz-filter');
+      if (!filtered) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      bar.innerHTML = inScope.length
+        ? `<span class="filter-what">${esc(Categories.summary(selection))}</span>
+           <span class="muted">${inScope.length} of ${items.length} ${cfg.noun}s</span>
+           <a href="categories.html">Change →</a>`
+        : `<span class="filter-what">No ${cfg.noun}s are in your chosen categories.</span>
+           <a href="categories.html">Change →</a>`;
     }
 
     // ---------- Stats ----------
     function renderStats() {
       const ids = allIds();
       const now = Date.now();
-      let due = 0, learned = 0, unseen = 0;
+      const { due, later } = SRS.dueCounts(ids, stored, now);
+      let learned = 0, unseen = 0;
       for (const id of ids) {
         const c = stored.get(id);
         if (!c) unseen++;
-        else {
-          if (c.due <= now) due++;
-          if (c.state === 'review') learned++;
-        }
+        else if (c.state === 'review') learned++;
       }
       statsEl.innerHTML = `
-        <div class="stat"><span class="stat-num">${due}</span><span class="stat-label">due</span></div>
+        <div class="stat"><span class="stat-num">${due}</span><span class="stat-label">due now</span></div>
+        <div class="stat"><span class="stat-num">${later}</span><span class="stat-label">later today</span></div>
         <div class="stat"><span class="stat-num">${unseen}</span><span class="stat-label">not started</span></div>
         <div class="stat"><span class="stat-num">${learned}<small>/${ids.length}</small></span><span class="stat-label">learned</span></div>`;
     }
 
     // ---------- Session ----------
-    function startSession({ practice = false } = {}) {
+    // Three modes. The normal one schedules as usual. "practice" replays everything started
+    // without touching the schedule at all. "ahead" is the opt-in look at learned cards that
+    // aren't due yet: getting one right leaves its box and due date alone, getting it wrong
+    // sends it back to box 1, same as any other lapse.
+    function startSession({ practice = false, ahead = false } = {}) {
       const ids = allIds();
       let queue;
-      if (practice) {
-        queue = ids.filter((id) => stored.has(id)).sort(() => Math.random() - 0.5);
-      } else {
-        queue = SRS.buildSession(ids, stored, newLimit, siblingOf).queue;
-      }
-      session = { queue, practice, answered: 0, firstTry: 0, seen: new Set(), requeues: {} };
+      if (practice) queue = shuffle(ids.filter((id) => stored.has(id)));
+      else if (ahead) queue = SRS.buildAhead(ids, stored, siblingOf, newLimit + (dueLimit || 20));
+      else queue = SRS.buildSession(ids, stored, { newLimit, dueLimit: dueLimit || Infinity }, siblingOf).queue;
+      session = { queue, practice, ahead, answered: 0, firstTry: 0, seen: new Set(), requeues: {} };
       renderStats();
       renderList();
       next();
@@ -115,7 +151,8 @@ const Quiz = (() => {
     function saveSession() {
       const c = current;
       App.remember('session', {
-        ts: Date.now(), dirs: dirSetting, practice: session.practice, queue: session.queue,
+        ts: Date.now(), dirs: dirSetting, cats: JSON.stringify(selection),
+        practice: session.practice, ahead: session.ahead, queue: session.queue,
         answered: session.answered, firstTry: session.firstTry, seen: [...session.seen], requeues: session.requeues,
         current: { id: c.id, hintsUsed: c.hintsUsed, usedHints: c.usedHints, shownHint: c.shownHint,
           draft: c.draft, answer: c.answer, result: c.result },
@@ -125,10 +162,13 @@ const Quiz = (() => {
     function restoreSession() {
       const s = App.recall('session', null);
       if (!s || !s.current || s.dirs !== dirSetting || Date.now() - s.ts > SESSION_TTL) return false;
+      // Changing the categories starts a fresh session rather than finishing one built
+      // from the old selection.
+      if (s.cats !== JSON.stringify(selection)) return false;
       const valid = (id) => { const p = parseId(id); return p.item && DIR_LABEL[p.dir]; };
       if (![s.current.id, ...s.queue].every(valid)) return false;
-      session = { queue: s.queue, practice: s.practice, answered: s.answered, firstTry: s.firstTry, seen: new Set(s.seen),
-        requeues: s.requeues || {} };
+      session = { queue: s.queue, practice: s.practice, ahead: s.ahead, answered: s.answered, firstTry: s.firstTry,
+        seen: new Set(s.seen), requeues: s.requeues || {} };
       renderStats();
       renderList();
       load(s.current.id, s.current);
@@ -138,6 +178,7 @@ const Quiz = (() => {
     function renderQuestion() {
       const { item, dir, isNew, card } = current;
       const badge = isNew ? '<span class="badge badge-new">New</span>'
+        : session.ahead ? `<span class="badge badge-ahead">Ahead · ${SRS.describeDue(card.due)}</span>`
         : session.practice ? '<span class="badge">Practice</span>'
         : card.state === 'learning' ? '<span class="badge badge-learning">Learning</span>'
         : '<span class="badge badge-review">Review</span>';
@@ -269,7 +310,7 @@ const Quiz = (() => {
       let requeue = g === 'again' ? 3 : null;
       if (!session.practice) {
         if (first) {
-          const out = SRS.grade(current.card, g);
+          const out = session.ahead ? SRS.gradeAhead(current.card, g) : SRS.grade(current.card, g);
           requeue = out.requeue;
           stored.set(current.id, out.card);
           Store.saveCard(out.card);
@@ -289,9 +330,20 @@ const Quiz = (() => {
       current = null;
       App.remember('session', undefined); // a finished session isn't resumed; the next visit starts fresh
       const ids = allIds();
+      if (!ids.length) {
+        cardEl.innerHTML = `
+          <div class="qc-done">
+            <div class="done-title">Nothing selected</div>
+            <p class="muted">None of the ${cfg.noun}s are in your chosen categories, so there's nothing to review here.</p>
+            <div class="actions"><a class="cat-go" href="categories.html">Change categories →</a></div>
+          </div>`;
+        renderList();
+        return;
+      }
       const nd = SRS.nextDue(ids, stored);
       const unseen = ids.filter((id) => !stored.has(id)).length;
       const started = ids.filter((id) => stored.has(id)).length;
+      const ahead = SRS.buildAhead(ids, stored, siblingOf).length;
       cardEl.innerHTML = `
         <div class="qc-done">
           <div class="done-title">${session.answered ? 'Session complete 🎉' : 'All caught up'}</div>
@@ -302,6 +354,9 @@ const Quiz = (() => {
         </div>`;
       const actions = cardEl.querySelector('.actions');
       if (unseen) actions.append(App.button(`Learn ${Math.min(newLimit, unseen)} new ${cfg.noun}s`, () => startSession(), 'primary'));
+      // Offered once the due and new cards have run out: a right answer here doesn't move the
+      // card on, so it adds reps without eating into tomorrow's reviews.
+      if (ahead) actions.append(App.button(`Practice ahead (${ahead} not due yet)`, () => startSession({ ahead: true })));
       if (started) actions.append(App.button('Practise all (schedule unchanged)', () => startSession({ practice: true })));
       renderList();
     }
@@ -321,8 +376,11 @@ const Quiz = (() => {
     function renderList() {
       listEl.querySelector('summary .count').textContent = items.length;
       const tbody = listEl.querySelector('tbody');
+      // The list always shows everything — it doubles as the dictionary — but rows outside
+      // the chosen categories are dimmed, so it's clear what this session can draw from.
+      const scoped = new Set(inScope.map((i) => i.id));
       tbody.innerHTML = items.map((i) => `
-        <tr data-id="${i.id}">
+        <tr data-id="${i.id}"${filtered && !scoped.has(i.id) ? ' class="out-of-scope"' : ''}>
           <td><button type="button" class="list-play" data-id="${i.id}" aria-label="Play ${esc(i.thai)}"><span lang="th">${i.thai}</span></button></td>
           <td class="muted">${i.rom}</td>
           <td>${esc(i.en[0])}</td>
@@ -423,6 +481,7 @@ const Quiz = (() => {
     }
 
     setupToolbar();
+    renderFilter();
     setupBackup();
     if (!restoreSession()) startSession();
     App.restorePosition();

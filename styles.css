@@ -369,9 +369,9 @@ button:disabled { opacity: .45; cursor: default; }
   border: 1.5px solid var(--grid); border-radius: 8px; padding: 6px 8px; min-height: 40px;
 }
 
-.quiz-stats { display: flex; gap: 10px; margin-bottom: 12px; }
+.quiz-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .stat {
-  flex: 1; background: var(--surface); border-radius: var(--radius); padding: 8px 12px;
+  flex: 1 1 110px; background: var(--surface); border-radius: var(--radius); padding: 8px 12px;
   box-shadow: 0 1px 3px rgb(0 0 0 / .08); display: flex; flex-direction: column;
 }
 .stat-num { font-size: 1.4rem; font-weight: 600; line-height: 1.2; }
@@ -388,6 +388,7 @@ button:disabled { opacity: .45; cursor: default; }
 .badge-new { background: var(--short-bg); color: var(--short); }
 .badge-learning { background: var(--long-bg); color: var(--long); }
 .badge-review { background: var(--ok-bg); color: var(--ok); }
+.badge-ahead { background: var(--mid-bg); color: var(--mid-ink); }
 
 .qc-prompt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
 .prompt-thai { font-size: 2.6rem; line-height: 1.3; }
@@ -466,6 +467,64 @@ button:disabled { opacity: .45; cursor: default; }
 .st-strong { background: var(--ok-bg); color: var(--ok); }
 
 .backup .actions { margin-top: 4px; }
+
+/* Rows the current category selection leaves out: still listed, visibly not in play. */
+.quiz-list tr.out-of-scope td { opacity: .45; }
+
+/* The strip above a filtered quiz, naming what the session is drawing from. */
+.quiz-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px;
+  padding: 8px 12px; border-radius: var(--radius);
+  background: var(--mid-bg); color: var(--mid-ink); font-size: .9rem;
+}
+.quiz-filter .filter-what { font-weight: 600; }
+.quiz-filter .muted { color: inherit; opacity: .8; }
+.quiz-filter a { margin-left: auto; color: inherit; font-weight: 600; }
+
+/* ---------- Categories page ---------- */
+.cat-summary {
+  background: var(--surface); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 18px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .08); border-left: 4px solid var(--grid);
+}
+.cat-summary.on { border-left-color: var(--short); }
+.cat-summary-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.cat-summary-head strong { font-size: 1.05rem; }
+.cat-chips { margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+.cat-summary .actions { margin-top: 10px; }
+.cat-go {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px;
+  border-radius: 10px; background: var(--short-bg); color: var(--short);
+  text-decoration: none; font-weight: 600; font-size: .9rem;
+}
+.cat-go.empty { background: var(--bg); color: var(--muted); }
+.cat-warn { margin: 10px 0 0; color: var(--bad); font-size: .9rem; }
+
+.cat-facet { margin-bottom: 22px; }
+.cat-facet h2 { font-size: 1rem; margin: 0 0 8px; }
+.cat-facet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cat-facet-head h2 { margin: 0; }
+.cat-facet-actions { margin-left: auto; display: flex; gap: 6px; }
+.cat-facet-actions button { min-height: 36px; padding: 4px 10px; font-size: .82rem; background: var(--surface); }
+
+.cat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.cat-row {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px;
+  background: var(--surface); border-radius: 10px; cursor: pointer;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .08);
+}
+.cat-row:has(input:checked) { box-shadow: inset 0 0 0 2px var(--short); }
+.cat-row:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cat-row.empty { opacity: .5; }
+.cat-row input { width: 20px; height: 20px; flex: none; accent-color: var(--short); }
+.cat-name { flex: 1; min-width: 0; font-size: .92rem; }
+.cat-name .muted { font-size: .8rem; }
+.cat-count { font-variant-numeric: tabular-nums; font-weight: 600; font-size: .9rem; }
+.cat-due {
+  flex: none; padding: 1px 8px; border-radius: 999px; font-size: .75rem;
+  color: var(--muted); border: 1px dashed var(--grid);
+}
+.cat-due.on { background: var(--long-bg); color: var(--long); border-style: solid; border-color: transparent; }
 
 /* ---------- Tones page ---------- */
 .tone-mid { --tone: var(--muted); }

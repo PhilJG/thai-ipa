@@ -15,9 +15,18 @@ Interactive charts for learning Thai pronunciation, with audio.
   differ only in tone, and the four tone marks with the tone each gives per consonant class.
 - **Words** (`words.html`): spaced-repetition quiz over the workbook vocabulary, numbers 1–10, everyday verbs and short first-reading words; typed answers
   in both directions (Thai → English, English → Thai). A bell marks right answers and a buzzer
-  wrong ones (switch off with "Sound effects").
+  wrong ones (switch off with "Sound effects"). "New per session" and "Due per session" shape the
+  queue — the due cap keeps a backlog from turning into a hundred-card slog. Once the due and new
+  cards run out, "Practice ahead" offers learned cards that aren't due yet: getting one right leaves
+  its box and due date alone, getting it wrong sends it back to box 1 like any other lapse.
 - **Sentences** (`sentences.html`): translate the workbook and everyday-verb sentences both ways, with hints
   (word bank, word-by-word gloss, pronunciation, audio).
+- **Categories** (`categories.html`): pick what the Words and Sentences quizzes draw from — meaning themes
+  (Food & Drink, Questions, Negation…), grammar groups (Verbs, Classifiers, Tense words…), length
+  (short 1–3 romanized words, medium 4–6, long 7+) and a Words / Sentences toggle. Each row shows how
+  many items it holds and how many are due. Ticks within one list mean "any of these"; across the lists
+  they all have to hold at once. Anything left out stays due and waits — nothing is reset or penalised —
+  and ticking nothing goes back to the normal queue.
 - **Progress** (`progress.html`): charts of your quiz progress: learned / learning / not started
   and your daily streak, cards per Leitner box, answers per day (right / with a hint / wrong),
   reviews coming up over the next week, first-try accuracy by week, and your weak spots.
@@ -38,6 +47,8 @@ Live at: https://philjg.github.io/thai-ipa/
 ## Files
 - `index.html` + `vowels.js`, `consonants.html` + `consonants.js`, `tones.html` + `tones.js` – the chart pages (no build step)
 - `words.html` + `words.js`, `sentences.html` + `sentences.js` – the quiz pages
+- `categories.html` + `categories-page.js` – the Categories page; `categories.js` – the selection,
+  the facet matching and the row counts, shared with the quiz pages
 - `progress.html` + `progress.js` – the Progress page; `charts.js` – its small SVG charts
 - `common.js` – shared audio playback, selection, menu button, theme and Thai font pickers
 - `mouth.js` – the mouth / tongue position diagrams (SVG)
@@ -48,7 +59,9 @@ Live at: https://philjg.github.io/thai-ipa/
 - `data.js` – vowel inventory and vowel compass; `consonants-data.js` – consonants, tone rules,
   compass layout and keyword pictures / memory aids;
   `tones-data.js` – tone names, tone marks and minimal sets;
-  `vocab-data.js` – vocabulary and sentences
+  `vocab-data.js` – vocabulary and sentences;
+  `categories-data.js` – the theme / grammar-group taxonomy and one tag line per item (edit it to
+  re-file a word; the tagging is a judgement call, not a fact about the word)
 - `audio/` – one mp3 per vowel (`<id>.mp3`) and per example word (`<id>-ex.mp3`)
 - `tools/generate_audio.py` – regenerates audio from the data files using Google TTS
 - `tools/generate_sfx.py` – synthesizes the bell and buzzer (`audio/sfx-*.wav`), standard library only
