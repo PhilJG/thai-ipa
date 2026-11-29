@@ -3,6 +3,10 @@
 Each line with an `id:` gets audio/<id>.mp3, spoken from its `say:` text if present,
 otherwise its `thai:` text. An `ex: { thai: ... }` example word also gets audio/<id>-ex.mp3.
 
+A line with neither is a layout entry — the compass grids list a sound's id to place it,
+and the sound itself is defined (with its Thai) further up — so there's nothing to say
+and it is skipped.
+
 Usage:
     python -m venv .venv && .venv/bin/pip install gtts
     .venv/bin/python tools/generate_audio.py [--force]
@@ -42,6 +46,8 @@ def main():
                 continue
             sound_id = sound_id.group(1)
             say = SAY.search(line) or THAI.search(line)
+            if not say:
+                continue
             save(say.group(1), AUDIO / f"{sound_id}.mp3", force)
             example = EXAMPLE.search(line)
             if example:
