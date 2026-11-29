@@ -13,14 +13,22 @@ Interactive charts for learning Thai pronunciation, with audio.
   can rewrite (saved on the device).
 - **Tones** (`tones.html`): the five tones as pitch contours with their Thai names, words that
   differ only in tone, and the four tone marks with the tone each gives per consonant class.
-- **Words** (`words.html`): spaced-repetition quiz over the workbook vocabulary, numbers 1–10, everyday verbs and short first-reading words; typed answers
-  in both directions (Thai → English, English → Thai). A bell marks right answers and a buzzer
+- **Words** (`words.html`): spaced-repetition quiz over the workbook vocabulary, numbers 1–10, everyday verbs and short first-reading words;
+  in both directions (Thai → English, English → Thai). Most cards are answered by picking one of
+  four options (tap, or press 1–4); every fifth is typed out, which proves more but is slow on a
+  phone. "Answer by" changes the mix to all choosing or all typing. The wrong options come from
+  nearby material — the same grammar group, then a shared theme — and never from a word that
+  shares a meaning with the answer, so the option you pick is never a right answer marked wrong.
+  A bell marks right answers and a buzzer
   wrong ones (switch off with "Sound effects"). "New per session" and "Due per session" shape the
   queue — the due cap keeps a backlog from turning into a hundred-card slog. Once the due and new
   cards run out, "Practice ahead" offers learned cards that aren't due yet: getting one right leaves
   its box and due date alone, getting it wrong sends it back to box 1 like any other lapse.
-- **Sentences** (`sentences.html`): translate the workbook and everyday-verb sentences both ways, with hints
-  (word bank, word-by-word gloss, pronunciation, audio).
+- **Sentences** (`sentences.html`): translate the workbook and everyday-verb sentences both ways,
+  by choosing or typing in the same four-to-one mix as Words, with hints
+  (word bank, word-by-word gloss, pronunciation, audio). The hints that write into the answer
+  box — word bank, first word — only appear on a card you type, since on a multiple-choice card
+  they would just cross options off.
 - **Categories** (`categories.html`): pick what the Words and Sentences quizzes draw from — meaning themes
   (Food & Drink, Questions, Negation…), grammar groups (Verbs, Classifiers, Tense words…), length
   (short 1–3 romanized words, medium 4–6, long 7+) and a Words / Sentences toggle. Each row shows how

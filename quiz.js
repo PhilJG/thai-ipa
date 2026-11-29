@@ -1,4 +1,8 @@
-// Shared typed-answer quiz with spaced repetition. Used by the Words and Sentences pages.
+// Shared quiz with spaced repetition. Used by the Words and Sentences pages.
+//
+// A card is answered either by picking from four options or by typing it out. Typing proves
+// more, but it's slow on a phone, so the default mixes them: four cards to choose from for
+// every one to type.
 //
 // Quiz.create({
 //   kind,             // card id prefix: 'w' or 's'
@@ -6,7 +10,9 @@
 //   noun,             // 'word' / 'sentence' (for labels)
 //   defaultNew,       // new cards per session
 //   prompt(item, dir), answer(item), check(input, item, dir),
-//   hints(item, dir, ctx) -> [{ label, free?, run(out) }],
+//   hints(item, dir, ctx) -> [{ label, free?, typedOnly?, run(out) }],
+//                     // typedOnly hints (word bank, first letter) are hidden on a
+//                     // multiple-choice card, where they'd just cross options off
 //   reviewHref(item)  // link to the word list for a new card (answer is never pre-shown)
 // })
 const Quiz = (() => {
@@ -17,6 +23,10 @@ const Quiz = (() => {
   const DEFAULT_DUE_LIMIT = 20;
   // An unfinished session is picked up again if you come back to the page within this time.
   const SESSION_TTL = 12 * 60 * 60 * 1000;
+  // In the default "mix" mode, one card in five is typed out and the rest are multiple
+  // choice. Options per multiple-choice card: the answer and three distractors.
+  const TYPE_EVERY = 5;
+  const CHOICES = 4;
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -30,6 +40,8 @@ const Quiz = (() => {
     let dirSetting = Store.getMeta(`${kind}:dirs`, 'both');
     let newLimit = Store.getMeta(`${kind}:newLimit`, cfg.defaultNew);
     let dueLimit = Store.getMeta(`${kind}:dueLimit`, DEFAULT_DUE_LIMIT);
+    // 'mix' (one card in five typed), 'choose' (never type) or 'type' (always type).
+    let answerMode = Store.getMeta(`${kind}:answerMode`, 'mix');
     let stored = Store.getCards(`${kind}:`);
     let session = null;
     let current = null;
@@ -77,6 +89,80 @@ const Quiz = (() => {
         Store.setMeta(`${kind}:dueLimit`, dueLimit);
         startSession();
       });
+
+      const modeSelect = document.getElementById('answer-mode');
+      modeSelect.value = answerMode;
+      modeSelect.addEventListener('change', () => {
+        answerMode = modeSelect.value;
+        Store.setMeta(`${kind}:answerMode`, answerMode);
+        startSession();
+      });
+    }
+
+    // ---------- Multiple choice ----------
+    const choiceText = (item, dir) => (dir === 'te' ? item.en[0] : item.thai);
+
+    // Every item's answers in normalized form, worked out once. Comparing them per card would
+    // mean thousands of regex passes on a phone for every question.
+    const normed = new Map(items.map((i) => [i.id, {
+      en: new Set(i.en.map(Check.normEn).filter(Boolean)),            // accepted English, any of them
+      thai: new Set([i.thai, ...(i.thAlt || [])].map(Check.normThai).filter(Boolean)),
+      // what this item looks like as an option, per direction
+      shown: { te: Check.normEn(i.en[0]), et: Check.normThai(i.thai) },
+    }]));
+
+    const overlaps = (a, b) => {
+      for (const k of a) if (b.has(k)) return true;
+      return false;
+    };
+
+    // Picks the options for one card: the answer plus three distractors, shuffled.
+    //
+    // Distractors are drawn from the whole item list rather than the chosen categories, so a
+    // narrow selection can't leave a card with nothing to choose between. They prefer the same
+    // grammar group, then a shared theme, then a similar length: choosing between four
+    // unrelated words tests nothing, since the other three are obviously not it.
+    //
+    // Returns null when fewer than two usable distractors exist (a tiny item list), and the
+    // card is typed instead.
+    function pickChoices(item, dir) {
+      const me = normed.get(item.id);
+      const mine = Categories.of(item);
+      const taken = new Set([me.shown[dir]]);
+      const pool = [];
+      for (const cand of items) {
+        if (cand.id === item.id) continue;
+        const n = normed.get(cand.id);
+        // Two items that share an English meaning are too close to stand in for each other.
+        // "eat" is both กิน and กินข้าว, and "where" both ไหน and ที่ไหน — asked for "eat",
+        // either Thai answer is right, so offering one as the wrong answer to the other
+        // would mark a correct choice wrong. 47 of the words share a meaning this way.
+        if (overlaps(n.en, me.en)) continue;
+        if (overlaps(n.thai, me.thai)) continue; // the same question, spelt the same way
+        const key = n.shown[dir];
+        if (!key || taken.has(key)) continue; // nothing to show, or a repeat of another option
+        taken.add(key);
+        const c = Categories.of(cand);
+        let score = 0;
+        if (c.group && c.group === mine.group) score += 4;
+        if (c.themes.some((t) => mine.themes.includes(t))) score += 2;
+        if (c.length === mine.length) score += 1;
+        pool.push({ id: cand.id, score });
+      }
+      // Shuffle first and then sort by score: the sort is stable, so the best-matching
+      // candidates come out in a different order each time rather than always the same three.
+      const wrong = shuffle(pool).sort((a, b) => b.score - a.score).slice(0, CHOICES - 1);
+      if (wrong.length < 2) return null;
+      return shuffle([item.id, ...wrong.map((w) => w.id)]);
+    }
+
+    // How the nth card of this session is answered. In 'mix' mode the fifth card is the typed
+    // one, so a session never opens with typing.
+    function shapeFor(item, dir, index) {
+      if (answerMode === 'type') return { mode: 'type', choices: null };
+      if (answerMode === 'mix' && index % TYPE_EVERY === TYPE_EVERY - 1) return { mode: 'type', choices: null };
+      const choices = pickChoices(item, dir);
+      return choices ? { mode: 'choose', choices } : { mode: 'type', choices: null };
     }
 
     // ---------- Category filter banner ----------
@@ -124,7 +210,8 @@ const Quiz = (() => {
       if (practice) queue = shuffle(ids.filter((id) => stored.has(id)));
       else if (ahead) queue = SRS.buildAhead(ids, stored, siblingOf, newLimit + (dueLimit || 20));
       else queue = SRS.buildSession(ids, stored, { newLimit, dueLimit: dueLimit || Infinity }, siblingOf).queue;
-      session = { queue, practice, ahead, answered: 0, firstTry: 0, seen: new Set(), requeues: {} };
+      // `shown` counts the cards presented, which is what paces the typed ones in 'mix' mode.
+      session = { queue, practice, ahead, answered: 0, firstTry: 0, shown: 0, seen: new Set(), requeues: {} };
       renderStats();
       renderList();
       next();
@@ -135,13 +222,21 @@ const Quiz = (() => {
       load(session.queue.shift());
     }
 
-    // `saved` carries a restored card's hints, draft and (if already checked) its result.
+    // `saved` carries a restored card's hints, draft, options and (if already checked) its result.
     function load(id, saved = {}) {
       const { item, dir } = parseId(id);
       const card = stored.get(id) || SRS.newCard(id);
+      // A restored card keeps the form it was shown in, options and all — a card that turned
+      // into a different question on reload would be a free second go at it.
+      const keep = saved.mode === 'type'
+        || (saved.mode === 'choose' && Array.isArray(saved.choices)
+          && saved.choices.includes(item.id) && saved.choices.every((cid) => byId.has(cid)));
+      const shape = keep ? { mode: saved.mode, choices: saved.choices || null }
+        : shapeFor(item, dir, session.shown++);
       current = {
         id, item, dir, card, isNew: card.state === 'new' && !session.practice,
-        hintsUsed: false, usedHints: [], shownHint: null, draft: '', answer: null, result: null, ...saved,
+        hintsUsed: false, usedHints: [], shownHint: null, draft: '', chosen: null,
+        answer: null, result: null, ...saved, ...shape,
       };
       renderQuestion();
       saveSession();
@@ -153,9 +248,11 @@ const Quiz = (() => {
       App.remember('session', {
         ts: Date.now(), dirs: dirSetting, cats: JSON.stringify(selection),
         practice: session.practice, ahead: session.ahead, queue: session.queue,
-        answered: session.answered, firstTry: session.firstTry, seen: [...session.seen], requeues: session.requeues,
+        answered: session.answered, firstTry: session.firstTry, shown: session.shown,
+        seen: [...session.seen], requeues: session.requeues,
         current: { id: c.id, hintsUsed: c.hintsUsed, usedHints: c.usedHints, shownHint: c.shownHint,
-          draft: c.draft, answer: c.answer, result: c.result },
+          draft: c.draft, mode: c.mode, choices: c.choices, chosen: c.chosen,
+          answer: c.answer, result: c.result },
       });
     }
 
@@ -168,7 +265,7 @@ const Quiz = (() => {
       const valid = (id) => { const p = parseId(id); return p.item && DIR_LABEL[p.dir]; };
       if (![s.current.id, ...s.queue].every(valid)) return false;
       session = { queue: s.queue, practice: s.practice, ahead: s.ahead, answered: s.answered, firstTry: s.firstTry,
-        seen: new Set(s.seen), requeues: s.requeues || {} };
+        shown: s.shown || 0, seen: new Set(s.seen), requeues: s.requeues || {} };
       renderStats();
       renderList();
       load(s.current.id, s.current);
@@ -182,20 +279,30 @@ const Quiz = (() => {
         : session.practice ? '<span class="badge">Practice</span>'
         : card.state === 'learning' ? '<span class="badge badge-learning">Learning</span>'
         : '<span class="badge badge-review">Review</span>';
-      const thaiInput = dir === 'et';
+      const typed = current.mode === 'type';
+      const thaiAnswer = dir === 'et';
+      const answerHtml = typed ? `
+        <form class="qc-form" autocomplete="off">
+          <input class="qc-input" type="text" ${thaiAnswer ? 'lang="th"' : 'lang="en"'}
+            placeholder="${thaiAnswer ? 'พิมพ์ภาษาไทย · type in Thai' : 'Type the English'}"
+            autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
+            aria-label="Your answer">
+          <button type="submit" class="primary">Check</button>
+        </form>`
+        : `<div class="qc-choices" role="group" aria-label="Choose the answer">
+            ${current.choices.map((cid, i) => `
+              <button type="button" class="choice-btn" data-i="${i}">
+                <span class="choice-key" aria-hidden="true">${i + 1}</span>
+                <span class="choice-text"${thaiAnswer ? ' lang="th"' : ''}>${esc(choiceText(byId.get(cid), dir))}</span>
+              </button>`).join('')}
+          </div>`;
       cardEl.innerHTML = `
         <div class="qc-top">${badge}<span class="qc-dir">${DIR_LABEL[dir]}</span>
           <span class="qc-left">${session.queue.length + 1} left</span></div>
         <div class="qc-prompt">${cfg.prompt(item, dir)}</div>
         ${isNew ? `<div class="qc-new">First time seeing this ${cfg.noun}? Have a go, use a hint, or
           <a class="review-link" href="${cfg.reviewHref(item)}">${cfg.reviewLabel} →</a></div>` : ''}
-        <form class="qc-form" autocomplete="off">
-          <input class="qc-input" type="text" ${thaiInput ? 'lang="th"' : 'lang="en"'}
-            placeholder="${thaiInput ? 'พิมพ์ภาษาไทย · type in Thai' : 'Type the English'}"
-            autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
-            aria-label="Your answer">
-          <button type="submit" class="primary">Check</button>
-        </form>
+        ${answerHtml}
         <div class="qc-hints"></div>
         <div class="qc-hint-out" aria-live="polite"></div>
         <div class="qc-feedback" aria-live="polite" hidden></div>`;
@@ -207,14 +314,22 @@ const Quiz = (() => {
 
       cardEl.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => playItem(item)));
 
-      const setDraft = (text) => { input.value = text; input.focus(); input.dispatchEvent(new Event('input')); };
+      // There's no answer box on a multiple-choice card, and no hint that writes into one.
+      const setDraft = (text) => {
+        if (!input) return;
+        input.value = text;
+        input.focus();
+        input.dispatchEvent(new Event('input'));
+      };
       const ctx = {
         input,
         play: () => playItem(item),
         insert(text) { setDraft(input.value + text); },
         clear() { setDraft(''); },
       };
-      const hints = cfg.hints(item, dir, ctx);
+      // Hints that write into the answer box, or spell its first letter, only make sense when
+      // the answer is typed; on a multiple-choice card they would just rule options out.
+      const hints = cfg.hints(item, dir, ctx).filter((h) => typed || !h.typedOnly);
       hints.forEach((h, i) => {
         const b = App.button(h.label, () => {
           if (current.result) return;
@@ -229,23 +344,62 @@ const Quiz = (() => {
         if (current.usedHints.includes(i)) b.classList.add('used');
         hintBar.append(b);
       });
-      if (current.shownHint != null) hints[current.shownHint].run(hintOut);
+      // The index can miss if the saved session was stored before this card's hint list was
+      // filtered (a session left open across a visit where the answer mode changed).
+      if (current.shownHint != null && hints[current.shownHint]) hints[current.shownHint].run(hintOut);
 
-      input.value = current.draft;
-      input.addEventListener('input', () => {
-        current.draft = input.value;
-        saveSession();
-      });
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        if (current.result) commit();
-        else submit(input.value);
-      });
-      if (current.result) {
-        input.value = current.answer;
-        showResult(false);
+      if (typed) {
+        input.value = current.draft;
+        input.addEventListener('input', () => {
+          current.draft = input.value;
+          saveSession();
+        });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (current.result) commit();
+          else submit(input.value);
+        });
+        if (current.result) {
+          input.value = current.answer;
+          showResult(false);
+        }
+        input.focus({ preventScroll: true });
+      } else {
+        cardEl.querySelectorAll('.choice-btn').forEach((b) =>
+          b.addEventListener('click', () => pick(Number(b.dataset.i))));
+        // Nothing is focused, so the number keys below reach the document.
+        if (current.result) showResult(false);
       }
-      input.focus({ preventScroll: true });
+    }
+
+    // Multiple choice by keyboard: 1-4 pick an option, Enter moves on once answered. Skipped
+    // while a control has focus, so a focused button's own Enter/click isn't doubled up.
+    document.addEventListener('keydown', (e) => {
+      if (!current || current.mode !== 'choose' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+      if (e.key === 'Enter') {
+        if (!current.result) return;
+        e.preventDefault();
+        commit();
+        return;
+      }
+      const n = Number(e.key);
+      if (!current.result && n >= 1 && n <= current.choices.length) {
+        e.preventDefault();
+        pick(n - 1);
+      }
+    });
+
+    function pick(i) {
+      if (current.result) return;
+      const chosen = current.choices[i];
+      if (!chosen) return;
+      const ok = chosen === current.item.id;
+      current.chosen = chosen;
+      current.answer = choiceText(byId.get(chosen), current.dir);
+      current.result = { ok, how: ok ? 'exact' : 'wrong' };
+      saveSession();
+      showResult(true);
     }
 
     function submit(answer) {
@@ -260,9 +414,19 @@ const Quiz = (() => {
     function showResult(fresh) {
       const res = current.result;
       const answer = current.answer;
-      const input = cardEl.querySelector('.qc-input');
-      input.readOnly = true;
-      cardEl.querySelector('.qc-form .primary').textContent = 'Next';
+      const typed = current.mode === 'type';
+      if (typed) {
+        cardEl.querySelector('.qc-input').readOnly = true;
+        cardEl.querySelector('.qc-form .primary').textContent = 'Next';
+      } else {
+        // Lock the options, mark the right one and, if it wasn't the one picked, that too.
+        cardEl.querySelectorAll('.choice-btn').forEach((b) => {
+          const cid = current.choices[Number(b.dataset.i)];
+          b.disabled = true;
+          if (cid === current.item.id) b.classList.add('choice-right');
+          else if (cid === current.chosen) b.classList.add('choice-wrong');
+        });
+      }
       cardEl.querySelectorAll('.hint-btn').forEach((b) => { b.disabled = true; });
 
       const fb = cardEl.querySelector('.qc-feedback');
@@ -276,7 +440,8 @@ const Quiz = (() => {
       }[res.how];
       fb.innerHTML = `
         <div class="fb-head">${res.ok ? '✓ Correct' : '✗ Not quite'}${note ? `<span class="fb-note">${note}</span>` : ''}</div>
-        ${res.ok ? '' : `<div class="fb-yours">You wrote: <span ${current.dir === 'et' ? 'lang="th"' : ''}>${esc(answer)}</span></div>`}
+        ${res.ok || !typed ? '' // on a multiple-choice card the marked options already show what was picked
+          : `<div class="fb-yours">You wrote: <span ${current.dir === 'et' ? 'lang="th"' : ''}>${esc(answer)}</span></div>`}
         <div class="fb-answer">${cfg.answer(current.item)}</div>
         <div class="actions"></div>`;
       fb.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => playItem(current.item)));

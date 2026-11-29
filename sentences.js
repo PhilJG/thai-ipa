@@ -50,6 +50,7 @@
       return [
         {
           label: 'Word bank',
+          typedOnly: true,
           run(out) {
             // The sentence's own words plus two distractors, like Part 4 of the workbook.
             const distractors = shuffle(VOCAB.filter((v) => !item.words.includes(v.thai))).slice(0, 2).map((v) => v.thai);
@@ -63,7 +64,7 @@
         },
         pron,
         { label: '🔊 Listen', run: () => ctx.play() },
-        { label: 'First word', run: (out) => { out.innerHTML = `<span class="hint-letters" lang="th">${item.words[0]} …</span>`; } },
+        { label: 'First word', typedOnly: true, run: (out) => { out.innerHTML = `<span class="hint-letters" lang="th">${item.words[0]} …</span>`; } },
       ];
     },
   });

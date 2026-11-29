@@ -33,13 +33,13 @@
         return [
           { label: '🔊 Listen', free: true, run: () => ctx.play() },
           pron,
-          { label: 'First letter', run: (out) => { out.innerHTML = `<span class="hint-letters">${esc(firstLetters(item.en[0]))}</span>`; } },
+          { label: 'First letter', typedOnly: true, run: (out) => { out.innerHTML = `<span class="hint-letters">${esc(firstLetters(item.en[0]))}</span>`; } },
         ];
       }
       return [
         pron,
         { label: '🔊 Listen', run: () => ctx.play() },
-        { label: 'First letter', run: (out) => { out.innerHTML = `<span class="hint-letters" lang="th">${[...item.thai][0]} …</span>`; } },
+        { label: 'First letter', typedOnly: true, run: (out) => { out.innerHTML = `<span class="hint-letters" lang="th">${[...item.thai][0]} …</span>`; } },
       ];
     },
   });
