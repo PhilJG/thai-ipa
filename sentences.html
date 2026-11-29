@@ -42,7 +42,8 @@
   <main>
     <header>
       <h1>Sentences <span class="thai">ประโยค</span></h1>
-      <p class="hint">Translate each sentence. Stuck? Use a hint: word bank, word by word, pronunciation or audio.</p>
+      <p class="hint">Translate each sentence, picking from four or (every fifth one) typing it out.
+        Stuck? Use a hint: word bank, word by word, pronunciation or audio.</p>
       <div class="font-picker">
         <span id="font-label">Thai font</span>
         <div class="segmented" role="group" aria-labelledby="font-label">
@@ -69,6 +70,13 @@
         <select id="due-limit">
           <option value="10">10</option><option value="20">20</option><option value="30">30</option>
           <option value="50">50</option><option value="0">All</option>
+        </select>
+      </label>
+      <label class="new-limit">Answer by
+        <select id="answer-mode">
+          <option value="mix">Mostly choosing (1 in 5 typed)</option>
+          <option value="choose">Choosing</option>
+          <option value="type">Typing</option>
         </select>
       </label>
     </div>

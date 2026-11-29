@@ -412,6 +412,27 @@ button:disabled { opacity: .45; cursor: default; }
 .qc-input:focus { outline: 3px solid var(--focus); outline-offset: 1px; }
 .qc-input[readonly] { opacity: .8; }
 
+/* Multiple choice: one option per row, so a sentence has room and every option is the same
+   easy tap target. The number in front is the keyboard shortcut. */
+.qc-choices { display: grid; gap: 8px; }
+.choice-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  text-align: left; padding: 10px 12px; min-height: 56px;
+}
+.choice-key {
+  flex: none; width: 26px; min-height: 26px; border-radius: 6px;
+  display: grid; place-items: center;
+  background: var(--surface); color: var(--muted); font-size: .8rem;
+}
+.choice-text { font-size: 1.2rem; line-height: 1.35; }
+.choice-text[lang="th"] { font-size: 1.5rem; }
+/* Answered: the options lock, dimmed, but the right one — and a wrong pick — stay readable. */
+.choice-btn:disabled { opacity: .5; }
+.choice-btn.choice-right, .choice-btn.choice-wrong { opacity: 1; font-weight: 600; }
+.choice-btn.choice-right { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.choice-btn.choice-wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.choice-right .choice-key, .choice-wrong .choice-key { background: transparent; color: inherit; }
+
 .qc-hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .hint-btn { min-height: 38px; padding: 6px 12px; font-size: .88rem; background: var(--surface); }
 .hint-btn.used { border-color: var(--long); color: var(--long); }

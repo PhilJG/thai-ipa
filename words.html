@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Thai Words</title>
-  <meta name="description" content="Spaced-repetition vocabulary quiz: type Thai and English">
+  <meta name="description" content="Spaced-repetition vocabulary quiz: choose or type Thai and English">
   <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
@@ -42,7 +42,7 @@
   <main>
     <header>
       <h1>Words <span class="thai">คำศัพท์</span></h1>
-      <p class="hint">Type the answer. Words come back just before you'd forget them.</p>
+      <p class="hint">Pick the answer from four, with every fifth word typed out. Words come back just before you'd forget them.</p>
       <div class="font-picker">
         <span id="font-label">Thai font</span>
         <div class="segmented" role="group" aria-labelledby="font-label">
@@ -69,6 +69,13 @@
         <select id="due-limit">
           <option value="10">10</option><option value="20">20</option><option value="30">30</option>
           <option value="50">50</option><option value="0">All</option>
+        </select>
+      </label>
+      <label class="new-limit">Answer by
+        <select id="answer-mode">
+          <option value="mix">Mostly choosing (1 in 5 typed)</option>
+          <option value="choose">Choosing</option>
+          <option value="type">Typing</option>
         </select>
       </label>
     </div>
