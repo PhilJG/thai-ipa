@@ -20,7 +20,10 @@ Interactive charts for learning Thai pronunciation, with audio.
   nearby material — the same grammar group, then a shared theme — and never from a word that
   shares a meaning with the answer, so the option you pick is never a right answer marked wrong.
   A bell marks right answers and a buzzer
-  wrong ones (switch off with "Sound effects"). "New per session" and "Due per session" shape the
+  wrong ones (switch off with "Sound effects"). Any word or sentence can carry a memory aid of
+  your own — a mnemonic you type and, if you want one, a picture — written from the feedback
+  under an answer or from the ✎ on any row of the word list. It stays folded behind one
+  "Memory aid" line, and appears as a hint on later cards (costing a hint, like the others). "New per session" and "Due per session" shape the
   queue — the due cap keeps a backlog from turning into a hundred-card slog. Once the due and new
   cards run out, "Practice ahead" offers learned cards that aren't due yet: getting one right leaves
   its box and due date alone, getting it wrong sends it back to box 1 like any other lapse.
@@ -44,6 +47,12 @@ On phones, "Menu button on phones" (in any page's footer) folds the tabs into a 
 
 Quiz progress lives in a SQLite database in the browser (sql.js, persisted to IndexedDB),
 so it survives closing the page. Export/import moves the `.sqlite` file between devices.
+Your memory aids live in the same database, so they move with it — a mnemonic you thought up is
+harder to replace than a due date, and "Reset progress" leaves them alone for the same reason.
+Pictures are shrunk to fit 640px and re-encoded (WebP, or JPEG where that isn't written) before
+they go in, since the whole database is exported as one file. Importing an older export merges
+rather than replaces: the file wins where it has a memory aid, and anything only this device
+knows about is kept.
 The app asks the browser for persistent storage, and the quiz pages show when progress was last
 exported, nudging after 7 days (and suggesting Add to Home Screen, which stops iOS Safari's
 7-day storage wipe).
@@ -61,7 +70,9 @@ Live at: https://philjg.github.io/thai-ipa/
 - `common.js` – shared audio playback, selection, menu button, theme and Thai font pickers
 - `mouth.js` – the mouth / tongue position diagrams (SVG)
 - `quiz.js` – shared quiz UI; `srs.js` – spaced-repetition scheduling;
-  `check.js` – answer checking; `store.js` – SQLite storage
+  `check.js` – answer checking; `store.js` – SQLite storage;
+  `notes.js` – your own mnemonic and picture per word or sentence (storage, image shrinking
+  and the editor), shared by the quiz pages
 - `lib/` – vendored sql.js (SQLite compiled to WebAssembly, MIT licence)
 - `styles.css` – all styles
 - `data.js` – vowel inventory and vowel compass; `consonants-data.js` – consonants, tone rules,

@@ -492,6 +492,45 @@ button:disabled { opacity: .45; cursor: default; }
 /* Rows the current category selection leaves out: still listed, visibly not in play. */
 .quiz-list tr.out-of-scope td { opacity: .45; }
 
+/* ---------- Your own memory aids (a mnemonic and, if you want one, a picture) ---------- */
+.note { margin: 10px 0 0; }
+.note-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.note-toggle {
+  display: inline-flex; min-height: 36px; padding: 4px 10px;
+  font-size: .85rem; color: var(--muted); background: transparent; border-color: transparent;
+}
+.note-toggle:hover { color: var(--ink); }
+.note-add { color: var(--muted); border-style: dashed; }
+.note-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.note-text { margin: 0; font-size: .95rem; white-space: pre-wrap; }
+.note-img { max-width: 100%; max-height: 220px; border-radius: 10px; box-shadow: 0 1px 4px rgb(0 0 0 / .18); }
+.note-shown { background: var(--surface); border-radius: 10px; padding: 10px; }
+
+.note-editor {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 10px;
+  background: var(--surface); border: 1.5px solid var(--grid); border-radius: 10px;
+}
+.note-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.note-label span[lang] { text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--ink); }
+.note-input {
+  font: inherit; width: 100%; padding: 8px; border: 1.5px solid var(--grid); border-radius: 10px;
+  background: var(--bg); color: var(--ink); resize: vertical;
+}
+.note-pic { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.note-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--grid); }
+.note-msg { margin: 0; font-size: .8rem; color: var(--muted); }
+.note-msg:empty { display: none; }
+.note-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The ✎ marker on a word-list row: faint until that word has a note. */
+.row-note {
+  min-height: 28px; padding: 0 5px; margin-left: 6px; font-size: .85rem;
+  background: transparent; border-color: transparent; color: var(--muted); opacity: .35;
+}
+.row-note.has-note, .row-note:hover, .row-note:focus-visible { opacity: 1; }
+.row-note.has-note { color: var(--long); }
+.quiz-list tr.note-row td { white-space: normal; background: var(--bg); }
+
 /* The strip above a filtered quiz, naming what the session is drawing from. */
 .quiz-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px;

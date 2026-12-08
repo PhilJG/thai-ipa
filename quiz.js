@@ -330,6 +330,13 @@ const Quiz = (() => {
       // Hints that write into the answer box, or spell its first letter, only make sense when
       // the answer is typed; on a multiple-choice card they would just rule options out.
       const hints = cfg.hints(item, dir, ctx).filter((h) => typed || !h.typedOnly);
+      // Your own mnemonic, if you wrote one — a note you can't consult when stuck is a
+      // notebook you can't open. It costs a hint like the others. Added last on purpose: that
+      // way writing or deleting a note mid-session can't shift the other hints' indices, which
+      // is what `shownHint` below is.
+      if (Notes.has(kind, item.id)) {
+        hints.push({ label: '✎ Memory aid', run: (out) => Notes.show(out, kind, item) });
+      }
       hints.forEach((h, i) => {
         const b = App.button(h.label, () => {
           if (current.result) return;
@@ -443,8 +450,11 @@ const Quiz = (() => {
         ${res.ok || !typed ? '' // on a multiple-choice card the marked options already show what was picked
           : `<div class="fb-yours">You wrote: <span ${current.dir === 'et' ? 'lang="th"' : ''}>${esc(answer)}</span></div>`}
         <div class="fb-answer">${cfg.answer(current.item)}</div>
+        <div class="fb-note"></div>
         <div class="actions"></div>`;
       fb.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => playItem(current.item)));
+      // Just after answering is when a mnemonic is worth writing — and worth rereading.
+      Notes.mount(fb.querySelector('.fb-note'), kind, current.item, { onChange: renderList });
       const actions = fb.querySelector('.actions');
       actions.append(App.button('Next →', () => commit(), 'primary'));
       if (!res.ok) actions.append(App.button('I was right', () => commit(true)));
@@ -548,13 +558,37 @@ const Quiz = (() => {
         <tr data-id="${i.id}"${filtered && !scoped.has(i.id) ? ' class="out-of-scope"' : ''}>
           <td><button type="button" class="list-play" data-id="${i.id}" aria-label="Play ${esc(i.thai)}"><span lang="th">${i.thai}</span></button></td>
           <td class="muted">${i.rom}</td>
-          <td>${esc(i.en[0])}</td>
+          <td>${esc(i.en[0])}<button type="button" class="row-note${Notes.has(kind, i.id) ? ' has-note' : ''}"
+            data-id="${i.id}" aria-label="Memory aid for ${esc(i.thai)}">✎</button></td>
           <td>${statusFor(cardId(i, 'te'))}</td>
           <td>${statusFor(cardId(i, 'et'))}</td>
         </tr>`).join('');
       tbody.querySelectorAll('.list-play').forEach((b) =>
         b.addEventListener('click', () => playItem(byId.get(b.dataset.id))));
+      tbody.querySelectorAll('.row-note').forEach((b) =>
+        b.addEventListener('click', () => toggleNoteRow(b.closest('tr'), byId.get(b.dataset.id), b)));
       highlightReview();
+    }
+
+    // The note editor opens as a full-width row under the word rather than a seventh column,
+    // so the table stays as wide as it already is on a phone. One at a time.
+    function toggleNoteRow(tr, item, btn) {
+      const openRow = listEl.querySelector('tr.note-row');
+      const wasMine = openRow && openRow.previousElementSibling === tr;
+      if (openRow) openRow.remove();
+      if (wasMine) return;
+      const row = document.createElement('tr');
+      row.className = 'note-row';
+      const cell = document.createElement('td');
+      cell.colSpan = 5;
+      row.append(cell);
+      tr.after(row);
+      // Tapping ✎ in the list means "let me write one", so skip the collapsed view.
+      Notes.mount(cell, kind, item, {
+        editing: true,
+        onChange: () => btn.classList.toggle('has-note', Notes.has(kind, item.id)),
+      });
+      cell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     // "#review=v-kin,v-chop" opens the list with those rows highlighted.
@@ -585,6 +619,11 @@ const Quiz = (() => {
       if (days === null) parts.push('⚠ Not backed up yet. Export a copy to be safe.');
       else if (days >= BACKUP_NUDGE_DAYS) parts.push(`⚠ Last backup was ${days} days ago. Export a fresh copy.`);
       else parts.push(`Last backup: ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}.`);
+      const notes = Store.noteStats();
+      if (notes.count) {
+        const kb = Math.max(1, Math.round(notes.bytes / 1024));
+        parts.push(`Your ${notes.count} memory aid${notes.count === 1 ? '' : 's'} ride along in that export (${kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`}).`);
+      }
       if (iosInBrowser) parts.push('Tip: Share → Add to Home Screen stops Safari clearing your progress.');
       else if (!Store.guarded) parts.push('Installing the app (Add to Home Screen) helps the browser keep your progress.');
       return parts.join(' ');
@@ -615,9 +654,11 @@ const Quiz = (() => {
         const f = fileInput.files[0];
         if (!f) return;
         try {
-          await Store.importBytes(await f.arrayBuffer());
+          const { notesKept } = await Store.importBytes(await f.arrayBuffer());
           stored = Store.getCards(`${kind}:`);
-          say(`Progress imported. ${backupStatus()}`);
+          Notes.refresh();
+          const kept = notesKept ? ` Kept ${notesKept} memory aid${notesKept === 1 ? '' : 's'} this device had and the file didn't.` : '';
+          say(`Progress imported.${kept} ${backupStatus()}`);
           startSession();
         } catch (e) {
           say(e.message);
