@@ -59,6 +59,12 @@ const Store = (() => {
       grade   TEXT NOT NULL,       -- again | hard | good
       answer  TEXT
     );
+    CREATE TABLE IF NOT EXISTS notes (
+      key   TEXT PRIMARY KEY,   -- "<kind>:<item id>", e.g. "w:v-kin" (both directions share one)
+      text  TEXT NOT NULL,      -- your mnemonic, '' when the note is only a picture
+      image TEXT NOT NULL,      -- downscaled data: URL, '' when the note is only text
+      ts    INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `;
 
@@ -150,6 +156,32 @@ const Store = (() => {
   // Every logged answer, oldest first (for the Progress page).
   const reviews = () => all('SELECT card_id, ts, grade FROM reviews ORDER BY ts');
 
+  // ---------- Your own notes (mnemonics and pictures) ----------
+  // These live in the same database as progress so they travel with Export/Import: a mnemonic
+  // you thought up is much harder to replace than a due date. For the same reason "Reset
+  // progress" leaves them alone — it clears cards and reviews, not what you wrote.
+  function getNotes() {
+    const map = new Map();
+    for (const row of all('SELECT key, text, image FROM notes')) {
+      map.set(row.key, { text: row.text, image: row.image });
+    }
+    return map;
+  }
+
+  function saveNote(key, text, image) {
+    run(`INSERT INTO notes (key, text, image, ts) VALUES (?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET text=excluded.text, image=excluded.image, ts=excluded.ts`,
+    [key, text, image, Date.now()]);
+  }
+
+  const deleteNote = (key) => run('DELETE FROM notes WHERE key = ?', [key]);
+
+  // How much of an export is notes, for the backup message. Pictures dominate the total.
+  function noteStats() {
+    const r = all('SELECT COUNT(*) AS n, SUM(LENGTH(text) + LENGTH(image)) AS bytes FROM notes');
+    return { count: r[0].n || 0, bytes: r[0].bytes || 0 };
+  }
+
   function getMeta(key, fallback) {
     const r = all('SELECT value FROM meta WHERE key = ?', [key]);
     return r.length ? JSON.parse(r[0].value) : fallback;
@@ -174,13 +206,25 @@ const Store = (() => {
       candidate.close();
       throw new Error('That file is not a Thai IPA progress file.');
     }
+    // Progress is replaced wholesale, but notes are merged: the incoming file wins wherever it
+    // has one, and anything this device wrote that the file doesn't know about is kept instead
+    // of thrown away. Importing last month's export shouldn't cost you this month's mnemonics.
+    const mine = getNotes();
     db.close();
     db = candidate;
     db.exec(SCHEMA);
+    const theirs = new Set(all('SELECT key FROM notes').map((r) => r.key));
+    let notesKept = 0;
+    for (const [key, n] of mine) {
+      if (theirs.has(key)) continue;
+      saveNote(key, n.text, n.image);
+      notesKept++;
+    }
     await flush();
+    return { notesKept };
   }
 
   return { open, flush, getCards, saveCard, logReview, reviews, getMeta, setMeta, reset, exportBytes, importBytes,
-    lastExport, markExported, hasProgress,
+    lastExport, markExported, hasProgress, getNotes, saveNote, deleteNote, noteStats,
     get persistent() { return persistent; }, get guarded() { return guarded; } };
 })();
